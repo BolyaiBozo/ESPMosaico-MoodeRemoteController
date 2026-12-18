@@ -3,7 +3,7 @@
 Érintőképernyős, kézbe vehető távvezérlő a [moOde audio](https://moodeaudio.org/) zenelejátszóhoz,
 az Espressif **ESP-Mosaico** fejlesztőlapjára (ESP32-S31, 2,16" 480×480 AMOLED).
 
-![Képernyők (látványterv)](docs/images/kepernyok.png)
+![Képernyők (látványterv)](https://github.com/BolyaiBozo/ESPMosaico-MoodeRemoteController/wiki/images/kepernyok.png)
 
 *A képek a látványtervből valók; a készüléken futó felület ezt követi.*
 
@@ -72,7 +72,7 @@ Lépésről lépésre, képekkel: [Fejlesztői környezet](../../wiki/Fejlesztő
 
 ## Kezelés
 
-![Érintési zónák](docs/images/zonak.png)
+![Érintési zónák](https://github.com/BolyaiBozo/ESPMosaico-MoodeRemoteController/wiki/images/zonak.png)
 
 A kis kijelzőn a vékony gyűrűket ujjal nehéz eltalálni, ezért **a lenyomás helye dönti el a módot**,
 utána az ujj szabadon mozoghat. Részletek: [Kezelés](../../wiki/Kezelés).
