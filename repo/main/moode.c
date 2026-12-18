@@ -130,6 +130,34 @@ static void jstr(cJSON *o, const char *k, char *d, size_t n)
     }
 }
 
+/* a moOde HTML-kódolva küldi a különleges karaktereket: "Sweat &amp; Tears" */
+static void html_unescape(char *s)
+{
+    static const struct { const char *e; char c; } t[] = {
+        { "&amp;", '&' }, { "&quot;", '"' }, { "&#039;", '\'' }, { "&#39;", '\'' },
+        { "&apos;", '\'' }, { "&lt;", '<' }, { "&gt;", '>' },
+    };
+    char *r = s, *w = s;
+    while (*r) {
+        bool hit = false;
+        if (*r == '&') {
+            for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+                size_t n = strlen(t[i].e);
+                if (strncmp(r, t[i].e, n) == 0) {
+                    *w++ = t[i].c;
+                    r += n;
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if (!hit) {
+            *w++ = *r++;
+        }
+    }
+    *w = 0;
+}
+
 static int jint(cJSON *o, const char *k)
 {
     cJSON *i = cJSON_GetObjectItem(o, k);
@@ -158,6 +186,9 @@ static bool moode_poll(void)
     jstr(j, "title", st.title, sizeof(st.title));
     jstr(j, "artist", st.artist, sizeof(st.artist));
     jstr(j, "album", st.album, sizeof(st.album));
+    html_unescape(st.title);
+    html_unescape(st.artist);
+    html_unescape(st.album);
     jstr(j, "file", st.file, sizeof(st.file));
     jstr(j, "coverurl", st.coverurl, sizeof(st.coverurl));
     jstr(j, "encoded", st.encoded, sizeof(st.encoded));

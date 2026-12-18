@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "lvgl.h"
 
-#define APP_VERSION "0.2"
+#define APP_VERSION "0.2.1"
 
 /* ---- Beállítások (NVS) ---- */
 typedef struct {

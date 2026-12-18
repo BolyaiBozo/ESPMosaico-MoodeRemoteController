@@ -15,6 +15,9 @@
 - Lefordításra szünet, visszafordításra folytatás
 - Javítva: folyamatosan járó rezgőmotor
 
+**v0.2.1**
+- Javítva: a moOde HTML-kódolt karakterei (pl. „Sweat &amp;amp; Tears” → „Sweat & Tears”)
+
 ## Tervben
 
 - [ ] Kijelző-sötétítés és alvás (a 65 mAh akku miatt), ébresztés felemelésre (IMU)

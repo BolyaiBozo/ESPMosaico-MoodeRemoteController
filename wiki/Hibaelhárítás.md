@@ -29,6 +29,7 @@ A fejlesztés közben előjött hibák és megoldásuk.
 | A rezgőmotor folyamatosan megy | `bsp_motor_set_strength()` PWM-módban elindítja a motort – utána `bsp_motor_set(false)` kell (v0.2-ben javítva). |
 | A POWER gomb nem kapcsol ki | USB-ről táplálva nem lehet kikapcsolni – ez a hardver tulajdonsága. |
 | „A moOde nem érhető el” | Ellenőrizd a címet (Beállítások → moOde), és hogy a `http://moode.local/command/?cmd=get_currentsong` válaszol-e böngészőből. |
+| `&amp;amp;` a címben | A moOde HTML-kóddal küldi a különleges karaktereket – v0.2.1-ben javítva. |
 | Üres cím/előadó | A moOde-ban a **Metadata file** ki van kapcsolva. |
 | Nincs borító | PNG-borító (pl. a moOde alapértelmezettje) – a v0.2 csak JPEG-et jelenít meg. |
 | Fel van cserélve a piros és a kék a borítón | `cover.c` `rgb565()`: a `p[0]` és `p[2]` sorrendjét kell megcserélni. |

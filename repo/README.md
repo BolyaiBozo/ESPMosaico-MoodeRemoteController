@@ -3,9 +3,20 @@
 Érintőképernyős, kézbe vehető távvezérlő a [moOde audio](https://moodeaudio.org/) zenelejátszóhoz,
 az Espressif **ESP-Mosaico** fejlesztőlapjára (ESP32-S31, 2,16" 480×480 AMOLED).
 
+<p align="center">
+  <img src="docs/images/foto/foto-lejatszo.jpg" width="440" alt="A távvezérlő lejátszás közben, a borítóval">
+</p>
+
+| Indulás | Beállítások | Wi-Fi | moOde |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/foto/foto-indulas.jpg" width="190" alt="Induló képernyő"> | <img src="docs/images/foto/foto-beallitasok.jpg" width="190" alt="Beállítások"> | <img src="docs/images/foto/foto-wifi.jpg" width="190" alt="Wi-Fi-lista"> | <img src="docs/images/foto/foto-moode.jpg" width="190" alt="moOde címe"> |
+
+<details>
+<summary>Látványterv</summary>
+
 ![Képernyők (látványterv)](docs/images/kepernyok.png)
 
-*A képek a látványtervből valók; a készüléken futó felület ezt követi.*
+</details>
 
 ## Mit tud
 
@@ -109,7 +120,7 @@ Részletek: [Felépítés](../../wiki/Felépítés).
 
 ## Állapot és tervek
 
-**v0.2** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás és a lefordítás.
+**v0.2.1** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás és a lefordítás.
 
 Tervben: kijelző-sötétítés és energiatakarékosság, PNG-borító, magyar QWERTZ billentyűzet,
 több moOde felderítése a hálózaton, gyorsabb képernyőfrissítés. Lásd: [Ütemterv](../../wiki/Ütemterv).
@@ -118,6 +129,7 @@ Ha elakadsz: [Hibaelhárítás](../../wiki/Hibaelhárítás).
 
 ## Licencek
 
+- A projekt kódja **Apache License 2.0** alatt érhető el – lásd [`LICENSE`](LICENSE).
 - A logó (300B elektroncső) az [elektroncso.hu](https://elektroncso.hu) oldalé.
 - `main/fonts/inter_sb.ttf`: [Inter](https://github.com/rsms/inter) SemiBold, SIL Open Font License 1.1
   (TrueType-ra alakítva, latin betűkre szűkítve) – lásd `main/fonts/OFL.txt`.

@@ -2,7 +2,7 @@
 
 Érintőképernyős távvezérlő a [moOde audio](https://moodeaudio.org/) lejátszóhoz, az Espressif ESP-Mosaico lapjára.
 
-![Lejátszó](images/lejatszo.png)
+<img src="images/foto/foto-lejatszo.jpg" width="420" alt="A távvezérlő lejátszás közben">
 
 ## Tartalom
 
@@ -29,4 +29,4 @@
 | Kijelző | 2,16" 480×480 AMOLED, érintős |
 | Keretrendszer | ESP-IDF release/v6.2, Mosaico BSP, LVGL 9 |
 | moOde | 10.3.8-on tesztelve, HTTP-felületen keresztül |
-| Verzió | v0.2 |
+| Verzió | v0.2.1 |
