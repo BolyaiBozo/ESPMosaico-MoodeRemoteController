@@ -3,9 +3,20 @@
 Érintőképernyős, kézbe vehető távvezérlő a [moOde audio](https://moodeaudio.org/) zenelejátszóhoz,
 az Espressif **ESP-Mosaico** fejlesztőlapjára (ESP32-S31, 2,16" 480×480 AMOLED).
 
-![Képernyők (látványterv)](https://github.com/BolyaiBozo/ESPMosaico-MoodeRemoteController/wiki/images/kepernyok.png)
+<p align="center">
+  <img src="docs/images/foto/foto-lejatszo.jpg" width="440" alt="A távvezérlő lejátszás közben, a borítóval">
+</p>
 
-*A képek a látványtervből valók; a készüléken futó felület ezt követi.*
+| Indulás | Beállítások | Wi-Fi | moOde |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/foto/foto-indulas.jpg" width="190" alt="Induló képernyő"> | <img src="docs/images/foto/foto-beallitasok.jpg" width="190" alt="Beállítások"> | <img src="docs/images/foto/foto-wifi.jpg" width="190" alt="Wi-Fi-lista"> | <img src="docs/images/foto/foto-moode.jpg" width="190" alt="moOde címe"> |
+
+<details>
+<summary>Látványterv</summary>
+
+![Képernyők (látványterv)](docs/images/kepernyok.png)
+
+</details>
 
 ## Mit tud
 
@@ -72,7 +83,7 @@ Lépésről lépésre, képekkel: [Fejlesztői környezet](../../wiki/Fejlesztő
 
 ## Kezelés
 
-![Érintési zónák](https://github.com/BolyaiBozo/ESPMosaico-MoodeRemoteController/wiki/images/zonak.png)
+![Érintési zónák](docs/images/zonak.png)
 
 A kis kijelzőn a vékony gyűrűket ujjal nehéz eltalálni, ezért **a lenyomás helye dönti el a módot**,
 utána az ujj szabadon mozoghat. Részletek: [Kezelés](../../wiki/Kezelés).
@@ -109,7 +120,7 @@ Részletek: [Felépítés](../../wiki/Felépítés).
 
 ## Állapot és tervek
 
-**v0.2** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás és a lefordítás.
+**v0.2.1** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás és a lefordítás.
 
 Tervben: kijelző-sötétítés és energiatakarékosság, PNG-borító, magyar QWERTZ billentyűzet,
 több moOde felderítése a hálózaton, gyorsabb képernyőfrissítés. Lásd: [Ütemterv](../../wiki/Ütemterv).
