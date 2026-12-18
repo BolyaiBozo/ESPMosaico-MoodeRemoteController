@@ -26,6 +26,10 @@ void settings_load(void)
         if (nvs_get_u8(h, "scr", &g_cfg.scr) != ESP_OK) {
             g_cfg.scr = 1;
         }
+        size_t rl = sizeof(g_cfg.recent);
+        if (nvs_get_blob(h, "recent", g_cfg.recent, &rl) != ESP_OK || rl != sizeof(g_cfg.recent)) {
+            memset(g_cfg.recent, 0, sizeof(g_cfg.recent));
+        }
         nvs_close(h);
     }
     if (!g_cfg.host[0]) {
@@ -44,6 +48,25 @@ void settings_save(void)
     nvs_set_str(h, "pass", g_cfg.pass);
     nvs_set_str(h, "host", g_cfg.host);
     nvs_set_u8(h, "scr", g_cfg.scr);
+    nvs_set_blob(h, "recent", g_cfg.recent, sizeof(g_cfg.recent));
     nvs_commit(h);
     nvs_close(h);
+}
+
+/* a választott állomás a legutóbbiak elejére kerül (ismétlés nélkül) */
+void settings_recent_push(const char *station)
+{
+    char tmp[5][72];
+    memset(tmp, 0, sizeof(tmp));
+    strlcpy(tmp[0], station, sizeof(tmp[0]));
+    int n = 1;
+    for (int i = 0; i < 5 && n < 5; i++) {
+        if (g_cfg.recent[i][0] && strcmp(g_cfg.recent[i], station) != 0) {
+            memcpy(tmp[n++], g_cfg.recent[i], sizeof(tmp[0]));
+        }
+    }
+    if (memcmp(tmp, g_cfg.recent, sizeof(tmp)) != 0) {
+        memcpy(g_cfg.recent, tmp, sizeof(tmp));
+        settings_save();
+    }
 }

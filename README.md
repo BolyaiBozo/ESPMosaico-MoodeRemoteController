@@ -103,6 +103,9 @@ nincs szükség. Bekapcsolt képernyőnél másodpercenként lekéri a `get_curr
 | Hangerő | `set_volume 62` |
 | Némítás be/ki | `set_volume -mute` |
 | Tekerés | `seekcur 20` |
+| Lejátszási sor, ugrás | `status`, `playlistinfo 0:50`, `play 16` |
+| Rádióállomások | `lsinfo RADIO`, `load "RADIO/<név>.pls" 0: +0` |
+| Mentett listák | `listplaylists`, `load "<név>"`, `clear` |
 
 moOde 10.3.8-on tesztelve. Részletek: [moOde felület](../../wiki/moOde-felület).
 
@@ -111,8 +114,8 @@ moOde 10.3.8-on tesztelve. Részletek: [moOde felület](../../wiki/moOde-felüle
 | Fájl | Feladat |
 |---|---|
 | `main/main.c` | indítás: NVS, táp, kijelző, modulok |
-| `main/ui.c` | LVGL felület: induló, lejátszó, beállítások, Wi-Fi, billentyűzet |
-| `main/moode.c` | moOde-kliens: lekérdezés, parancsok, mDNS-feloldás |
+| `main/ui.c` | LVGL felület: induló, lejátszó, lista, beállítások, Wi-Fi, billentyűzet |
+| `main/moode.c` | moOde-kliens: lekérdezés, parancsok, listák, mDNS-feloldás |
 | `main/cover.c` | borító letöltése, JPEG-dekódolás, elmosott háttér |
 | `main/wifi_mgr.c` | Wi-Fi csatlakozás, újrapróbálás, hálózatkeresés |
 | `main/imu.c` | lefordítás-érzékelés |
@@ -122,7 +125,7 @@ Részletek: [Felépítés](../../wiki/Felépítés).
 
 ## Állapot és tervek
 
-**v0.3** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás, a lefordítás, valamint a kijelző sötétítése és kikapcsolása.
+**v0.4** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás, a lefordítás, a kijelző sötétítése és kikapcsolása, valamint a lejátszási sor, a rádióállomások és a mentett listák böngészése.
 
 Tervben: mély alvás, PNG-borító, magyar QWERTZ billentyűzet,
 több moOde felderítése a hálózaton, gyorsabb képernyőfrissítés. Lásd: [Ütemterv](../../wiki/Ütemterv).

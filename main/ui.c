@@ -1,6 +1,6 @@
 /*
- * Felület: induló képernyő, lejátszó, beállítások, Wi-Fi-lista,
- * billentyűzet, moOde-cím.
+ * Felület: induló képernyő, lejátszó, lista (sor / rádió / mentett listák),
+ * beállítások, Wi-Fi-lista, billentyűzet, moOde-cím.
  *
  * Szálkezelés: a Wi-Fi- és moOde-taszkok csak "postázzák" az állapotot
  * (ui_on_wifi_state / ui_on_moode_state), az LVGL-objektumokat kizárólag
@@ -10,11 +10,13 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "bsp/esp_mosaico.h"
 #include "app.h"
 
@@ -99,6 +101,39 @@ void ui_on_cover(const lv_image_dsc_t *cover, const lv_image_dsc_t *bg)
     xSemaphoreGive(s_mx);
 }
 
+/* listák: a moOde-taszk tölti (s_lp), a felület ebből másol (s_lv) */
+static list_data_t s_lp, s_lv;
+static volatile bool s_list_dirty;
+static volatile int s_qcur_pending;
+static volatile bool s_qcur_dirty;
+
+static void list_copy(list_data_t *dst, const list_data_t *src)
+{
+    list_item_t *keep = dst->items;
+    *dst = *src;
+    dst->items = keep;
+    if (src->count > 0 && keep && src->items) {
+        memcpy(keep, src->items, sizeof(list_item_t) * src->count);
+    }
+}
+
+void ui_on_list(const list_data_t *d)
+{
+    if (!s_mx || !s_lp.items) {
+        return;
+    }
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    list_copy(&s_lp, d);
+    s_list_dirty = true;
+    xSemaphoreGive(s_mx);
+}
+
+void ui_on_queue_cur(int cur)
+{
+    s_qcur_pending = cur;
+    s_qcur_dirty = true;
+}
+
 /* ---------- energiagazdálkodás ---------- */
 typedef struct { uint32_t dim_ms, off_ms; const char *label; } scr_preset_t;
 static const scr_preset_t SCR_PRESETS[] = {
@@ -131,7 +166,7 @@ bool ui_screen_is_on(void)
 }
 
 /* ---------- képernyők ---------- */
-static lv_obj_t *scr_splash, *scr_main, *scr_settings, *scr_wifi, *scr_kb, *scr_moode;
+static lv_obj_t *scr_splash, *scr_main, *scr_settings, *scr_wifi, *scr_kb, *scr_moode, *scr_list;
 
 /* induló */
 static lv_obj_t *sp_status, *sp_sub;
@@ -140,6 +175,10 @@ static lv_obj_t *arc_pos, *arc_vol, *cover, *cover_icon, *btn_play, *lbl_play;
 static lv_obj_t *img_bg, *img_cover;
 static lv_obj_t *lbl_title, *lbl_artist, *lbl_vol, *lbl_time, *lbl_live, *btn_mute;
 static lv_obj_t *ov_box, *ov_cap, *ov_val, *ov_sub, *toast;
+/* lista */
+static lv_obj_t *ls_title, *ls_tabs[3], *ls_list, *ls_info;
+static lv_obj_t *s_qrows[LIST_MAX];      /* sor: elemindex -> sor-gomb (kiemeléshez) */
+static list_kind_t s_tab = LIST_QUEUE;
 /* beállítások */
 static lv_obj_t *set_wifi_sub, *set_moode_sub, *set_scr_sub, *set_footer;
 /* wifi lista */
@@ -159,7 +198,7 @@ static uint32_t s_state_tick;
 static bool s_auto_wifi_shown;
 
 /* húzás */
-typedef enum { DRAG_NONE, DRAG_PLAY, DRAG_SEEK, DRAG_VOL } drag_t;
+typedef enum { DRAG_NONE, DRAG_PLAY, DRAG_SEEK, DRAG_VOL, DRAG_LIST } drag_t;
 static drag_t s_drag;
 static int s_drag_val, s_vol_sent = -1;
 static uint32_t s_vol_send_tick, s_drag_end_tick;
@@ -342,6 +381,13 @@ static void next_cb(lv_event_t *e)
     moode_cmd("next");
 }
 static void gear_cb(lv_event_t *e);
+static void show_list(void);
+
+/* a hangerőgyűrű alsó rése (hangerő és idő felirata): koppintásra a lista nyílik */
+static bool in_list_zone(int dx, int dy, int r)
+{
+    return r >= R_SEEK_MAX - 10 && dy > 0 && abs(dx) < dy;
+}
 
 static void update_drag(int dx, int dy)
 {
@@ -399,7 +445,9 @@ static void touch_cb(lv_event_t *e)
     int r = (int)sqrtf((float)(dx * dx + dy * dy));
 
     if (c == LV_EVENT_PRESSED) {
-        if (r < R_COVER) {
+        if (in_list_zone(dx, dy, r)) {
+            s_drag = DRAG_LIST;
+        } else if (r < R_COVER) {
             s_drag = DRAG_PLAY;
         } else if (r < R_SEEK_MAX) {
             s_drag = (S.duration > 0 && !S.is_radio) ? DRAG_SEEK : DRAG_NONE;
@@ -420,7 +468,14 @@ static void touch_cb(lv_event_t *e)
             update_drag(dx, dy);
         }
     } else if (c == LV_EVENT_RELEASED) {
-        if (s_drag == DRAG_PLAY) {
+        if (s_drag == DRAG_LIST) {
+            if (in_list_zone(dx, dy, r)) {
+                haptic(10);
+                s_drag = DRAG_NONE;
+                show_list();
+                return;
+            }
+        } else if (s_drag == DRAG_PLAY) {
             toggle_play();
         } else if (s_drag == DRAG_SEEK) {
             moode_cmd("seekcur %d", s_drag_val);
@@ -571,6 +626,8 @@ static void build_main(void)
     lv_obj_align(lbl_vol, LV_ALIGN_TOP_MID, 0, 388);
     lbl_time = mk_label(scr_main, f15, C_DIM, "");
     lv_obj_align(lbl_time, LV_ALIGN_TOP_MID, 0, 434);
+    lv_obj_t *li = mk_label(scr_main, &lv_font_montserrat_16, C_DIM, LV_SYMBOL_LIST);
+    lv_obj_align(li, LV_ALIGN_TOP_MID, 0, 456);     /* a résre koppintva: lista */
 
     /* sarokgombok */
     btn_mute = round_btn(scr_main, 12, 12, 72, LV_SYMBOL_MUTE, mute_cb, NULL);
@@ -657,6 +714,262 @@ static void tick_main(void)
     fmt_time(S.duration, d, sizeof(d));
     snprintf(buf, sizeof(buf), "%s / %s", a, d);
     lv_label_set_text(lbl_time, buf);
+}
+
+/* ==================== LISTA: SOR / RÁDIÓ / MENTETT LISTÁK ==================== */
+static const char *TAB_SHORT[3] = { "Sor", "Rádió", "Listák" };
+static const char *TAB_TITLE[3] = { "Lejátszási sor", "Rádióállomások", "Mentett listák" };
+static const char *TAB_HINT[3] = {
+    "Koppints egy számra: onnan folytatódik",
+    "Koppintás: a mostani szám után · hosszan: azonnal",
+    "Koppintás: a mostani szám után · hosszan: csak ez szól",
+};
+
+static void row_mark(lv_obj_t *b, bool cur)
+{
+    lv_obj_set_style_bg_color(b, lv_color_hex(cur ? 0x2A2112 : C_ROW), 0);
+    lv_obj_set_style_border_width(b, cur ? 1 : 0, 0);
+}
+
+static void row_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0 || i >= s_lv.count) {
+        return;
+    }
+    bool hold = lv_event_get_code(e) == LV_EVENT_LONG_PRESSED;
+    const list_item_t *it = &s_lv.items[i];
+    char buf[120];
+    haptic(hold ? 40 : 15);
+    switch (s_tab) {
+    case LIST_QUEUE:
+        moode_cmd("play %d", it->pos);
+        moode_list_watch(false, LIST_QUEUE);
+        go_screen(scr_main);
+        break;
+    case LIST_RADIO:
+        settings_recent_push(it->name);
+        moode_list_action(hold ? ACT_RADIO_NOW : ACT_RADIO_NEXT, it->name);
+        if (hold) {
+            moode_list_watch(false, LIST_RADIO);
+            go_screen(scr_main);
+        } else {
+            snprintf(buf, sizeof(buf), LV_SYMBOL_OK " A mostani szám után: %s", it->name);
+            lv_label_set_text(ls_info, buf);
+        }
+        break;
+    case LIST_PLAYLISTS:
+        moode_list_action(hold ? ACT_PL_NOW : ACT_PL_NEXT, it->name);
+        if (hold) {
+            moode_list_watch(false, LIST_PLAYLISTS);
+            go_screen(scr_main);
+        } else {
+            snprintf(buf, sizeof(buf), LV_SYMBOL_OK " A mostani szám után: %s", it->name);
+            lv_label_set_text(ls_info, buf);
+        }
+        break;
+    }
+}
+
+static lv_obj_t *add_row(int idx, bool recent)
+{
+    const list_item_t *it = &s_lv.items[idx];
+    bool queue = s_tab == LIST_QUEUE;
+    const char *sub = recent ? "Legutóbb hallgatott" : it->sub;
+    lv_obj_t *b = lv_button_create(ls_list);
+    lv_obj_set_size(b, 400, sub[0] ? 64 : 52);
+    lv_obj_set_style_radius(b, 18, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x2A2C31), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(b, lv_color_hex(C_AMBER), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_hor(b, 16, 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    row_mark(b, false);
+    int x = 0;
+    if (queue) {                                /* sorszám, 1-től */
+        char n[12];
+        snprintf(n, sizeof(n), "%d", it->pos + 1);
+        lv_obj_t *nl = mk_label(b, f13, C_DIM, n);
+        lv_obj_set_width(nl, 40);
+        lv_obj_align(nl, LV_ALIGN_LEFT_MID, 0, 0);
+        x = 44;
+    } else if (s_tab == LIST_PLAYLISTS) {
+        const char *ic = strcmp(it->name, "Favorites") == 0 ? LV_SYMBOL_OK : LV_SYMBOL_LIST;
+        lv_obj_t *il = mk_label(b, &lv_font_montserrat_16, C_DIM, ic);
+        lv_obj_align(il, LV_ALIGN_LEFT_MID, 0, 0);
+        x = 30;
+    }
+    lv_obj_t *nm = mk_label(b, f20, C_WHITE, it->name);
+    lv_obj_set_width(nm, 360 - x);
+    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+    lv_obj_align(nm, LV_ALIGN_LEFT_MID, x, sub[0] ? -11 : 0);
+    if (sub[0]) {
+        lv_obj_t *sl = mk_label(b, f13, recent ? C_AMBER : C_DIM, sub);
+        lv_obj_set_width(sl, 360 - x);
+        lv_label_set_long_mode(sl, LV_LABEL_LONG_DOT);
+        lv_obj_align(sl, LV_ALIGN_LEFT_MID, x, 14);
+    }
+    lv_obj_add_event_cb(b, row_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)idx);
+    if (!queue) {
+        lv_obj_add_event_cb(b, row_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)idx);
+    }
+    return b;
+}
+
+/* a sorokat adagokban építjük fel, hogy az első elemek rögtön látsszanak */
+#define FILL_BATCH 8
+static lv_timer_t *s_fill_timer;
+static int s_fill_i;
+
+static void fill_stop(void)
+{
+    if (s_fill_timer) {
+        lv_timer_pause(s_fill_timer);
+    }
+}
+
+static void fill_step(lv_timer_t *t)
+{
+    if (lv_screen_active() != scr_list) {
+        fill_stop();
+        return;
+    }
+    for (int n = 0; n < FILL_BATCH && s_fill_i < s_lv.count; n++, s_fill_i++) {
+        int i = s_fill_i;
+        lv_obj_t *b = add_row(i, false);
+        if (s_tab == LIST_QUEUE) {
+            s_qrows[i] = b;
+            if (s_lv.items[i].pos == s_lv.cur) {
+                row_mark(b, true);
+                lv_obj_update_layout(ls_list);
+                lv_obj_scroll_to_view(b, LV_ANIM_OFF);
+            }
+        }
+    }
+    if (s_fill_i >= s_lv.count) {
+        fill_stop();
+    }
+}
+
+static void fill_list(void)
+{
+    char buf[120];
+    fill_stop();
+    lv_obj_clean(ls_list);
+    memset(s_qrows, 0, sizeof(s_qrows));
+    if (!s_lv.ok) {
+        lv_label_set_text(ls_info, "A lista nem tölthető be.");
+        return;
+    }
+    if (s_lv.count == 0) {
+        lv_label_set_text(ls_info, s_tab == LIST_QUEUE ? "A sor üres." :
+                          s_tab == LIST_RADIO ? "Nincs rádióállomás." : "Nincs mentett lista.");
+        return;
+    }
+    if (s_tab == LIST_RADIO) {                  /* legutóbbiak elöl */
+        for (int r = 0; r < 5; r++) {
+            for (int i = 0; g_cfg.recent[r][0] && i < s_lv.count; i++) {
+                if (strcmp(s_lv.items[i].name, g_cfg.recent[r]) == 0) {
+                    add_row(i, true);
+                    break;
+                }
+            }
+        }
+    }
+    if (s_tab == LIST_QUEUE && s_lv.total > s_lv.count) {
+        snprintf(buf, sizeof(buf), "%d elem a(z) %d közül, az aktuális körül", s_lv.count, s_lv.total);
+        lv_label_set_text(ls_info, buf);
+    } else {
+        lv_label_set_text(ls_info, TAB_HINT[s_tab]);
+    }
+    s_fill_i = 0;
+    if (!s_fill_timer) {
+        s_fill_timer = lv_timer_create(fill_step, 30, NULL);
+    }
+    fill_step(s_fill_timer);            /* az első adag azonnal */
+    if (s_fill_i < s_lv.count) {
+        lv_timer_resume(s_fill_timer);
+    }
+}
+
+/* a sorban továbblépett: csak a kiemelést tesszük át */
+static void queue_cur_changed(int cur)
+{
+    for (int i = 0; i < s_lv.count; i++) {
+        if (s_qrows[i] && (s_lv.items[i].pos == s_lv.cur || s_lv.items[i].pos == cur)) {
+            row_mark(s_qrows[i], s_lv.items[i].pos == cur);
+        }
+    }
+    s_lv.cur = cur;
+}
+
+static void set_tab(list_kind_t t)
+{
+    s_tab = t;
+    for (int i = 0; i < 3; i++) {
+        bool on = i == (int)t;
+        lv_obj_set_style_bg_color(ls_tabs[i], lv_color_hex(on ? C_AMBER : C_ROW), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(ls_tabs[i], 0), lv_color_hex(on ? 0x000000 : C_WHITE), 0);
+    }
+    lv_label_set_text(ls_title, TAB_TITLE[t]);
+    fill_stop();
+    lv_obj_clean(ls_list);
+    memset(s_qrows, 0, sizeof(s_qrows));
+    s_lv.count = 0;
+    lv_label_set_text(ls_info, "Betöltés…");
+    moode_list_watch(true, t);
+    moode_list_request(t);
+}
+
+static void tab_cb(lv_event_t *e)
+{
+    list_kind_t t = (list_kind_t)(intptr_t)lv_event_get_user_data(e);
+    if (t != s_tab) {
+        haptic(10);
+        set_tab(t);
+    }
+}
+
+static void list_back_cb(lv_event_t *e)
+{
+    moode_list_watch(false, s_tab);
+    go_screen(scr_main);
+}
+
+static void build_list(void)
+{
+    scr_list = mk_screen();
+    ls_title = header(scr_list, "", list_back_cb);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *b = lv_button_create(scr_list);
+        lv_obj_set_size(b, 124, 44);
+        lv_obj_set_pos(b, 46 + i * 132, 98);
+        lv_obj_set_style_radius(b, 22, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_t *l = mk_label(b, f15, C_WHITE, TAB_SHORT[i]);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        ls_tabs[i] = b;
+    }
+    ls_list = lv_obj_create(scr_list);
+    lv_obj_remove_style_all(ls_list);
+    lv_obj_set_size(ls_list, 400, 246);
+    lv_obj_set_pos(ls_list, 40, 154);
+    lv_obj_set_flex_flow(ls_list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(ls_list, 8, 0);
+    lv_obj_set_scroll_dir(ls_list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(ls_list, LV_SCROLLBAR_MODE_OFF);
+    ls_info = mk_label(scr_list, f13, C_DIM, "");
+    lv_obj_set_width(ls_info, 320);
+    lv_obj_set_style_text_align(ls_info, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(ls_info, LV_LABEL_LONG_WRAP);
+    lv_obj_align(ls_info, LV_ALIGN_TOP_MID, 0, 412);
+}
+
+static void show_list(void)
+{
+    go_screen(scr_list);
+    set_tab(s_tab);
 }
 
 /* ==================== BEÁLLÍTÁSOK ==================== */
@@ -1206,6 +1519,26 @@ static void apply_timer(lv_timer_t *t)
         }
     }
 
+    /* lista megjött */
+    if (s_list_dirty) {
+        xSemaphoreTake(s_mx, portMAX_DELAY);
+        bool mine = s_lp.kind == s_tab;         /* egy korábbi fül késve érkező listáját eldobjuk */
+        if (mine) {
+            list_copy(&s_lv, &s_lp);
+        }
+        s_list_dirty = false;
+        xSemaphoreGive(s_mx);
+        if (mine && lv_screen_active() == scr_list) {
+            fill_list();
+        }
+    }
+    if (s_qcur_dirty) {
+        s_qcur_dirty = false;
+        if (s_tab == LIST_QUEUE && lv_screen_active() == scr_list) {
+            queue_cur_changed(s_qcur_pending);
+        }
+    }
+
     /* Wi-Fi keresés kész */
     if (s_scan_done) {
         s_scan_done = false;
@@ -1234,6 +1567,8 @@ static void first_screen_cb(lv_timer_t *t)
 void ui_init(void)
 {
     s_mx = xSemaphoreCreateMutex();
+    s_lp.items = heap_caps_calloc(LIST_MAX, sizeof(list_item_t), MALLOC_CAP_SPIRAM);
+    s_lv.items = heap_caps_calloc(LIST_MAX, sizeof(list_item_t), MALLOC_CAP_SPIRAM);
     const esp_timer_create_args_t ta = { .callback = hap_off, .name = "haptic" };
     esp_timer_create(&ta, &s_hap_timer);
 
@@ -1250,6 +1585,7 @@ void ui_init(void)
     build_keyboard();
     build_wifi();
     build_moode();
+    build_list();
 
     s_shield = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_shield);
