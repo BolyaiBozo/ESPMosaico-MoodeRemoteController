@@ -1,0 +1,13 @@
+# ESP-IDF build kimenet
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+dependencies.lock
+
+# Szerkesztők, rendszer
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store

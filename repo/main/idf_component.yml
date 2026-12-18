@@ -1,0 +1,9 @@
+## A Mosaico BSP a mellette lévő esp-mosaico-bsp tárolóból jön
+## (abban a display.c javításával, ld. README).
+dependencies:
+  esp-mosaico-bsp:
+    version: "*"
+    override_path: "../../esp-mosaico-bsp/components/esp-mosaico-bsp"
+  espressif/mdns: "^1.4"
+  espressif/cjson: "*"
+  espressif/esp_jpeg: "^1.3"
