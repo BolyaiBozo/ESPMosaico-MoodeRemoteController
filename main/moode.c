@@ -22,9 +22,18 @@ static QueueHandle_t s_q;
 static char s_ip[48];
 static volatile bool s_rehost = true;
 static volatile bool s_playing;
+static volatile bool s_active = true;
 static char s_last_cover[256] = "\x01";
 
 typedef struct { char cmd[64]; } mcmd_t;
+
+void moode_set_active(bool active)
+{
+    s_active = active;
+    if (active) {
+        moode_cmd("%s", "");    /* üres parancs: azonnali frissítés ébredéskor */
+    }
+}
 
 bool moode_is_playing(void)
 {
@@ -233,13 +242,21 @@ static void moode_task(void *arg)
             }
         }
         mcmd_t m;
-        if (xQueueReceive(s_q, &m, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        /* kikapcsolt kijelzőnél nem kérdezünk le: csak parancsra vagy ébredésre futunk */
+        TickType_t wait = s_active ? pdMS_TO_TICKS(1000) : pdMS_TO_TICKS(60000);
+        bool got = xQueueReceive(s_q, &m, wait) == pdTRUE;
+        if (got) {
             char path[160];
             do {    /* minden várakozó parancsot elküldünk, utána frissítünk */
+                if (!m.cmd[0]) {
+                    continue;       /* ébresztő jelzés */
+                }
                 cmd_path(m.cmd, path, sizeof(path));
                 ESP_LOGI(TAG, "-> %s", m.cmd);
                 http_get(path, s_buf, sizeof(s_buf));
             } while (xQueueReceive(s_q, &m, 0) == pdTRUE);
+        } else if (!s_active) {
+            continue;
         }
         if (moode_poll()) {
             fails = 0;

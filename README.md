@@ -31,6 +31,8 @@ az Espressif **ESP-Mosaico** fejlesztőlapjára (ESP32-S31, 2,16" 480×480 AMOLE
   (`moode.local` vagy kézzel megadott név/IP). A nevet jegyzi meg, így nem baj, ha az IP változik.
 - Ha a Wi-Fi kb. 30 mp-ig nem érhető el, magától felajánlja a hálózatlistát,
   közben a háttérben tovább próbálkozik.
+- **Energiatakarékosság:** tétlenség után sötétít, majd kikapcsolja a kijelzőt, leállítja a lekérdezést,
+  és a Wi-Fi-t takarékos módba teszi. Érintésre vagy felemelésre ébred (az ébresztő érintés nem indít el semmit).
 - Magyar ékezetes betűk mindenhol (beágyazott Inter betűtípus).
 
 ## Hardver
@@ -120,9 +122,9 @@ Részletek: [Felépítés](../../wiki/Felépítés).
 
 ## Állapot és tervek
 
-**v0.2.1** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás és a lefordítás.
+**v0.3** – működik a lejátszás vezérlése, a hangerő, a tekerés, a borító, a Wi-Fi-beállítás, a lefordítás, valamint a kijelző sötétítése és kikapcsolása.
 
-Tervben: kijelző-sötétítés és energiatakarékosság, PNG-borító, magyar QWERTZ billentyűzet,
+Tervben: mély alvás, PNG-borító, magyar QWERTZ billentyűzet,
 több moOde felderítése a hálózaton, gyorsabb képernyőfrissítés. Lásd: [Ütemterv](../../wiki/Ütemterv).
 
 Ha elakadsz: [Hibaelhárítás](../../wiki/Hibaelhárítás).

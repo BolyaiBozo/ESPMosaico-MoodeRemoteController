@@ -174,3 +174,9 @@ int wifi_mgr_scan(wifi_net_t *out, int max)
     }
     return n;
 }
+
+/* kikapcsolt kijelzőnél a rádió ritkábban ébred (kisebb fogyasztás, lassabb válasz) */
+void wifi_mgr_power_save(bool on)
+{
+    esp_wifi_set_ps(on ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
+}

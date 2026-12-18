@@ -99,6 +99,37 @@ void ui_on_cover(const lv_image_dsc_t *cover, const lv_image_dsc_t *bg)
     xSemaphoreGive(s_mx);
 }
 
+/* ---------- energiagazdálkodás ---------- */
+typedef struct { uint32_t dim_ms, off_ms; const char *label; } scr_preset_t;
+static const scr_preset_t SCR_PRESETS[] = {
+    { 10000,  20000,  "Sötétítés 10 mp, kikapcsolás 20 mp" },
+    { 15000,  30000,  "Sötétítés 15 mp, kikapcsolás 30 mp" },
+    { 30000,  60000,  "Sötétítés 30 mp, kikapcsolás 1 perc" },
+    { 60000,  120000, "Sötétítés 1 perc, kikapcsolás 2 perc" },
+    { 0,      0,      "Mindig bekapcsolva" },
+};
+#define SCR_PRESET_COUNT (sizeof(SCR_PRESETS) / sizeof(SCR_PRESETS[0]))
+#define BRIGHT_ON  80
+#define BRIGHT_DIM 15
+
+typedef enum { PWR_ON, PWR_DIM, PWR_OFF } pwr_t;
+static pwr_t s_pwr = PWR_ON;
+static volatile bool s_wake_req, s_sleep_req;
+static lv_obj_t *s_shield;          /* kikapcsolt kijelzőnél elnyeli az ébresztő érintést */
+
+void ui_request_wake(void)
+{
+    s_wake_req = true;
+}
+void ui_request_sleep(void)
+{
+    s_sleep_req = true;
+}
+bool ui_screen_is_on(void)
+{
+    return s_pwr != PWR_OFF;
+}
+
 /* ---------- képernyők ---------- */
 static lv_obj_t *scr_splash, *scr_main, *scr_settings, *scr_wifi, *scr_kb, *scr_moode;
 
@@ -110,7 +141,7 @@ static lv_obj_t *img_bg, *img_cover;
 static lv_obj_t *lbl_title, *lbl_artist, *lbl_vol, *lbl_time, *lbl_live, *btn_mute;
 static lv_obj_t *ov_box, *ov_cap, *ov_val, *ov_sub, *toast;
 /* beállítások */
-static lv_obj_t *set_wifi_sub, *set_moode_sub, *set_footer;
+static lv_obj_t *set_wifi_sub, *set_moode_sub, *set_scr_sub, *set_footer;
 /* wifi lista */
 static lv_obj_t *wifi_list, *wifi_info;
 /* billentyűzet */
@@ -650,20 +681,32 @@ static void set_moode_cb(lv_event_t *e)
 {
     show_moode();
 }
+static const scr_preset_t *cur_preset(void)
+{
+    return &SCR_PRESETS[g_cfg.scr < SCR_PRESET_COUNT ? g_cfg.scr : 1];
+}
+static void set_scr_cb(lv_event_t *e)
+{
+    haptic(10);
+    g_cfg.scr = (g_cfg.scr + 1) % SCR_PRESET_COUNT;     /* koppintásra a következő beállítás */
+    settings_save();
+    lv_label_set_text(set_scr_sub, cur_preset()->label);
+}
 
 static void build_settings(void)
 {
     scr_settings = mk_screen();
     header(scr_settings, "Beállítások", back_to_main_cb);
-    row_btn(scr_settings, 112, 84, LV_SYMBOL_WIFI "  Wi-Fi", &set_wifi_sub, set_wifi_cb);
-    row_btn(scr_settings, 208, 84, LV_SYMBOL_AUDIO "  moOde lejátszó", &set_moode_sub, set_moode_cb);
+    row_btn(scr_settings, 112, 76, LV_SYMBOL_WIFI "  Wi-Fi", &set_wifi_sub, set_wifi_cb);
+    row_btn(scr_settings, 196, 76, LV_SYMBOL_AUDIO "  moOde lejátszó", &set_moode_sub, set_moode_cb);
+    row_btn(scr_settings, 280, 76, LV_SYMBOL_EYE_OPEN "  Kijelző", &set_scr_sub, set_scr_cb);
 
     lv_obj_t *img = lv_image_create(scr_settings);
     lv_image_set_src(img, &img_logo);
     lv_image_set_scale(img, 74);     /* ~29%: kb. 27×56 px */
-    lv_obj_align(img, LV_ALIGN_BOTTOM_MID, -110, -30);
+    lv_obj_align(img, LV_ALIGN_BOTTOM_MID, -110, -18);
     set_footer = mk_label(scr_settings, f13, C_DIM, "");
-    lv_obj_align(set_footer, LV_ALIGN_BOTTOM_MID, 14, -40);
+    lv_obj_align(set_footer, LV_ALIGN_BOTTOM_MID, 14, -28);
 }
 
 static const char *wifi_state_text(wifi_st_t st)
@@ -692,6 +735,7 @@ static void show_settings(void)
         snprintf(buf, sizeof(buf), "moOde távvezérlő v%s", APP_VERSION);
     }
     lv_label_set_text(set_footer, buf);
+    lv_label_set_text(set_scr_sub, cur_preset()->label);
     go_screen(scr_settings);
 }
 
@@ -991,9 +1035,107 @@ static void show_moode(void)
     go_screen(scr_moode);
 }
 
+/* ==================== SÖTÉTÍTÉS, KIKAPCSOLÁS ==================== */
+static void pwr_set(pwr_t to)
+{
+    if (to == s_pwr) {
+        return;
+    }
+    pwr_t from = s_pwr;
+    s_pwr = to;
+    if (to == PWR_OFF) {
+        lv_obj_remove_flag(s_shield, LV_OBJ_FLAG_HIDDEN);
+        lv_display_enable_invalidation(NULL, false);    /* ne rajzoljon feleslegesen */
+        /* Nem bsp_display_off(): az alvó kijelző nem ad TE jelet, és a rajzoló taszk
+         * ráakadna, így az ébresztést sem dolgozná fel senki. 0 fényerő = fekete AMOLED. */
+        bsp_display_brightness_set(0);
+        moode_set_active(false);
+        wifi_mgr_power_save(true);
+        ESP_LOGI("pwr", "kijelző ki");
+        return;
+    }
+    if (from == PWR_OFF) {
+        lv_display_enable_invalidation(NULL, true);
+        lv_obj_invalidate(lv_screen_active());
+        wifi_mgr_power_save(false);
+        moode_set_active(true);                         /* azonnali frissítés */
+        ESP_LOGI("pwr", "kijelző be");
+    }
+    bsp_display_brightness_set(to == PWR_DIM ? BRIGHT_DIM : BRIGHT_ON);
+}
+
+static void shield_cb(lv_event_t *e)
+{
+    /* az ébresztő érintés nem jut el a gombokhoz; elengedéskor eltűnik a pajzs */
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_PRESSED) {
+        pwr_set(PWR_ON);
+        lv_display_trigger_activity(NULL);
+    } else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) {
+        if (s_pwr != PWR_OFF) {
+            lv_obj_add_flag(s_shield, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
+static void pwr_tick(void)
+{
+    if (s_sleep_req) {
+        s_sleep_req = false;
+        pwr_set(PWR_OFF);
+    }
+    if (s_wake_req) {
+        s_wake_req = false;
+        if (s_pwr == PWR_OFF) {
+            pwr_set(PWR_ON);
+            lv_obj_add_flag(s_shield, LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_display_trigger_activity(NULL);
+    }
+    const scr_preset_t *pr = cur_preset();
+    /* húzás közben, a Wi-Fi beállítása közben és indulásnál nem kapcsolunk ki */
+    lv_obj_t *cur = lv_screen_active();
+    if (!pr->off_ms || s_drag != DRAG_NONE || cur == scr_kb || cur == scr_wifi || cur == scr_splash) {
+        if (s_pwr == PWR_DIM) {
+            pwr_set(PWR_ON);
+        }
+        return;
+    }
+    uint32_t idle = lv_display_get_inactive_time(NULL);
+    switch (s_pwr) {
+    case PWR_ON:
+        if (idle > pr->dim_ms) {
+            pwr_set(PWR_DIM);
+        }
+        break;
+    case PWR_DIM:
+        if (idle < 300) {
+            pwr_set(PWR_ON);            /* sötétítve: az érintés működik és visszaadja a fényt */
+        } else if (idle > pr->off_ms) {
+            pwr_set(PWR_OFF);
+        }
+        break;
+    case PWR_OFF:
+        break;                          /* ébresztés: pajzs (érintés) vagy IMU */
+    }
+}
+
 /* ==================== ÁLLAPOTFRISSÍTÉS (LVGL taszk) ==================== */
 static void apply_timer(lv_timer_t *t)
 {
+    pwr_tick();
+    if (s_pwr == PWR_OFF) {
+        /* kikapcsolva csak az állapotot vesszük át, rajzolni nem kell */
+        if (s_pending_dirty) {
+            xSemaphoreTake(s_mx, portMAX_DELAY);
+            S = s_pending;
+            s_pending_dirty = false;
+            xSemaphoreGive(s_mx);
+            s_state_tick = lv_tick_get();
+            s_have_state = true;
+        }
+        return;
+    }
     /* Wi-Fi */
     if (s_wifi_dirty) {
         s_wifi_dirty = false;
@@ -1108,6 +1250,13 @@ void ui_init(void)
     build_keyboard();
     build_wifi();
     build_moode();
+
+    s_shield = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_shield);
+    lv_obj_set_size(s_shield, 480, 480);
+    lv_obj_add_flag(s_shield, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_shield, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(s_shield, shield_cb, LV_EVENT_ALL, NULL);
 
     lv_screen_load(scr_splash);
     if (g_cfg.ssid[0]) {

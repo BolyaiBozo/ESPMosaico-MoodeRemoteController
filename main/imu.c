@@ -27,6 +27,8 @@ static void imu_task(void *arg)
         vTaskDelete(NULL);
     }
     int down = 0, up = 0, logs = 0;
+    float px = 0, py = 0, pz = 0;
+    bool have_prev = false;
     bool paused_by_flip = false;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -44,8 +46,22 @@ static void imu_task(void *arg)
         down = face_down ? down + 1 : 0;
         up = face_up ? up + 1 : 0;
 
+        /* kikapcsolt kijelzőnél: felemelés / megmozdítás ébreszt */
+        if (have_prev && !ui_screen_is_on() && !face_down) {
+            float d = fabsf(x - px) + fabsf(y - py) + fabsf(z - pz);
+            if (d > 0.25f) {
+                ESP_LOGI(TAG, "mozgás (%.2f g) -> ébresztés", d);
+                ui_request_wake();
+            }
+        }
+        px = x;
+        py = y;
+        pz = z;
+        have_prev = true;
+
         if (down == 5) {                    /* 1 mp-ig lefelé */
             ESP_LOGI(TAG, "lefordítva (z=%.2f)", z);
+            ui_request_sleep();
             if (moode_is_playing()) {
                 moode_cmd("pause");
                 paused_by_flip = true;
